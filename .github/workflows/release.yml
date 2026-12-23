@@ -168,13 +168,40 @@ jobs:
     needs: [windows, macos, android]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
 
+      - name: Generate release notes
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 --match "v*" "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          {
+            echo "## What's Changed"
+            echo ""
+            if [ -n "$PREV_TAG" ]; then
+              git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s (%h)"
+              echo ""
+              echo ""
+              echo "**Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${GITHUB_REF_NAME}"
+            else
+              git log -n 20 --no-merges --pretty=format:"- %s (%h)"
+            fi
+            echo ""
+            echo ""
+            echo "## Downloads"
+            echo "- **macOS**: \`.dmg\`"
+            echo "- **Windows**: \`.msi\` / \`.exe\`"
+            echo "- **Android**: \`.apk\` (arm64)"
+          } > release-notes.md
+
       - uses: softprops/action-gh-release@v2
         with:
+          name: Refs Workspace ${{ github.ref_name }}
           files: release-assets/**/*
-          generate_release_notes: true
+          body_path: release-notes.md
           fail_on_unmatched_files: true
