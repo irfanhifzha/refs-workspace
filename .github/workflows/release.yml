@@ -166,6 +166,7 @@ jobs:
   release:
     name: Publish release
     needs: [windows, macos, android]
+    if: ${{ !cancelled() && (needs.windows.result == 'success' || needs.macos.result == 'success' || needs.android.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -178,6 +179,10 @@ jobs:
           merge-multiple: true
 
       - name: Generate release notes
+        env:
+          WIN_RESULT: ${{ needs.windows.result }}
+          MAC_RESULT: ${{ needs.macos.result }}
+          AND_RESULT: ${{ needs.android.result }}
         run: |
           PREV_TAG=$(git describe --tags --abbrev=0 --match "v*" "${GITHUB_REF_NAME}^" 2>/dev/null || true)
           {
@@ -194,9 +199,18 @@ jobs:
             echo ""
             echo ""
             echo "## Downloads"
-            echo "- **macOS**: \`.dmg\`"
-            echo "- **Windows**: \`.msi\` / \`.exe\`"
-            echo "- **Android**: \`.apk\` (arm64)"
+            [ "$MAC_RESULT" = "success" ] && echo "- **macOS**: \`.dmg\`"
+            [ "$WIN_RESULT" = "success" ] && echo "- **Windows**: \`.msi\` / \`.exe\`"
+            [ "$AND_RESULT" = "success" ] && echo "- **Android**: \`.apk\` (arm64)"
+
+            MISSING=""
+            [ "$MAC_RESULT" != "success" ] && MISSING="${MISSING} macOS"
+            [ "$WIN_RESULT" != "success" ] && MISSING="${MISSING} Windows"
+            [ "$AND_RESULT" != "success" ] && MISSING="${MISSING} Android"
+            if [ -n "$MISSING" ]; then
+              echo ""
+              echo "> Note: Build failed for:${MISSING} (not included in this release yet)."
+            fi
           } > release-notes.md
 
       - uses: softprops/action-gh-release@v2
