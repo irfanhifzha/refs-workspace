@@ -922,3 +922,72 @@
 .w-50 {
   width: 50%;
 }
+
+/* Quick actions, clickable metadata chips, and toast feedback */
+
+.work-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+
+.work-card-foot .work-tags {
+  margin-top: 0;
+}
+
+.work-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.btn-sm {
+  min-height: 28px;
+  padding: 0.15rem 0.45rem;
+  font-size: var(--text-xs);
+}
+
+.link-chip {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link-chip:hover {
+  color: var(--accent);
+  text-decoration-style: solid;
+}
+
+.toast {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 30;
+  padding: 0.45rem 0.75rem;
+  border: var(--stroke) solid var(--border);
+  border-radius: var(--radius);
+  background: var(--fg);
+  color: var(--bg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  pointer-events: none;
+}
+
+@media (max-width: 639px) {
+  .toast {
+    right: auto;
+    left: 50%;
+    bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+  }
+}

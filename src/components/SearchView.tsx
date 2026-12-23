@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { CrossrefSearch } from '../hooks/useCrossrefSearch'
-import type { SearchFilters } from '../lib/crossref'
+import type { CrossrefWork, SearchFilters } from '../lib/crossref'
 import { SearchBar } from './SearchBar'
 import { SearchFilterBar } from './SearchFilterBar'
 import { WorkCard } from './WorkCard'
@@ -14,6 +14,9 @@ type Props = {
   onFiltersChange: (filters: SearchFilters) => void
   onClearHistory: () => void
   onOpen: (doi: string) => void
+  onSave?: (work: CrossrefWork) => void
+  onRemove?: (doi: string) => void
+  onCopyDoi?: (doi: string) => void
   isSaved: (doi: string) => boolean
 }
 
@@ -28,6 +31,9 @@ export function SearchView({
   onFiltersChange,
   onClearHistory,
   onOpen,
+  onSave,
+  onRemove,
+  onCopyDoi,
   isSaved,
 }: Props) {
   // Remounted by App when the URL query changes, so this tracks the submitted query.
@@ -123,6 +129,9 @@ export function SearchView({
                   work={work}
                   saved={isSaved(work.DOI)}
                   onOpen={onOpen}
+                  onSave={onSave}
+                  onRemove={onRemove}
+                  onCopyDoi={onCopyDoi}
                 />
               ))}
             </ul>

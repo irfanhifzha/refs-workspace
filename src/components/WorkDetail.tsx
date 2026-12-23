@@ -1,6 +1,8 @@
-import { useEffect, useRef } from 'react'
-import type { CrossrefWork } from '../lib/crossref'
+import { Fragment, useEffect, useRef } from 'react'
+import type { CrossrefAuthor, CrossrefWork } from '../lib/crossref'
 import { authorLine, doiUrl, parseYear, typeLabel } from '../lib/crossref'
+import type { ReadingStatus } from '../lib/storage'
+import { STATUS_LABELS, STATUSES } from '../lib/storage'
 import { useWork } from '../hooks/useWork'
 import { CitationActions } from './CitationActions'
 import { PdfLink } from './PdfLink'
@@ -11,12 +13,42 @@ type Props = {
   doi: string
   onBack: () => void
   onOpenDoi: (doi: string) => void
+  onSearch?: (query: string) => void
   saved: boolean
+  status?: ReadingStatus
   isSaved: (doi: string) => boolean
   onSave: (work: CrossrefWork) => void
+  onStatus?: (doi: string, status: ReadingStatus) => void
+  onRemove?: (doi: string) => void
 }
 
-export function WorkDetail({ doi, onBack, onOpenDoi, saved, isSaved, onSave }: Props) {
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+}
+
+function authorDisplay(author: CrossrefAuthor): string {
+  return author.family ?? author.name ?? ''
+}
+
+function authorSearchQuery(author: CrossrefAuthor): string {
+  const full = [author.given, author.family].filter(Boolean).join(' ')
+  return full || author.name || ''
+}
+
+export function WorkDetail({
+  doi,
+  onBack,
+  onOpenDoi,
+  onSearch,
+  saved,
+  status,
+  isSaved,
+  onSave,
+  onStatus,
+  onRemove,
+}: Props) {
   const { work, loading, error, retry } = useWork(doi)
   const heading = useRef<HTMLHeadingElement>(null)
 
@@ -24,6 +56,28 @@ export function WorkDetail({ doi, onBack, onOpenDoi, saved, isSaved, onSave }: P
   useEffect(() => {
     if (work) heading.current?.focus()
   }, [work])
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.altKey && event.key === 'ArrowLeft') {
+        event.preventDefault()
+        onBack()
+        return
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      if (isEditableTarget(event.target)) return
+      if (event.key === 'Escape' || event.key === 'b' || event.key === 'B') {
+        event.preventDefault()
+        onBack()
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onBack])
+
+  const authors = (work?.author ?? []).filter((author) => authorDisplay(author).length > 0)
+  const journal = work?.['container-title']?.[0]
 
   return (
     <div className="detail">
@@ -54,15 +108,59 @@ export function WorkDetail({ doi, onBack, onOpenDoi, saved, isSaved, onSave }: P
             {work.title?.[0] ?? work.subtitle?.[0] ?? `Untitled record (${work.DOI})`}
           </h1>
 
-          {work.author && work.author.length > 0 && (
-            <p className="detail-authors">{authorLine(work)}</p>
+          {authors.length > 0 && (
+            <p className="detail-authors">
+              {onSearch
+                ? authors.map((author, index) => (
+                    <Fragment key={`${authorDisplay(author)}-${index}`}>
+                      {index > 0 && ', '}
+                      <button
+                        type="button"
+                        className="link-chip"
+                        onClick={() => onSearch(authorSearchQuery(author))}
+                        title={`Search works by ${authorSearchQuery(author)}`}
+                      >
+                        {authorDisplay(author)}
+                      </button>
+                    </Fragment>
+                  ))
+                : authorLine(work)}
+            </p>
           )}
 
           <div className="btn-row detail-actions">
             {saved ? (
-              <button type="button" className="btn" disabled>
-                In library
-              </button>
+              <>
+                {onStatus && status ? (
+                  <label className="citation-style">
+                    <span className="visually-hidden">Reading status</span>
+                    <select
+                      className="filter-input"
+                      value={status}
+                      onChange={(event) => onStatus(work.DOI, event.target.value as ReadingStatus)}
+                    >
+                      {STATUSES.map((option) => (
+                        <option key={option} value={option}>
+                          {STATUS_LABELS[option]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <button type="button" className="btn" disabled>
+                    In library
+                  </button>
+                )}
+                {onRemove && (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={() => onRemove(work.DOI)}
+                  >
+                    Remove
+                  </button>
+                )}
+              </>
             ) : (
               <button type="button" className="btn btn-primary" onClick={() => onSave(work)}>
                 Save to library
@@ -73,10 +171,23 @@ export function WorkDetail({ doi, onBack, onOpenDoi, saved, isSaved, onSave }: P
           </div>
 
           <dl className="meta-grid">
-            {work['container-title']?.[0] && (
+            {journal && (
               <div>
                 <dt>Journal</dt>
-                <dd>{work['container-title'][0]}</dd>
+                <dd>
+                  {onSearch ? (
+                    <button
+                      type="button"
+                      className="link-chip"
+                      onClick={() => onSearch(journal)}
+                      title={`Search works in ${journal}`}
+                    >
+                      {journal}
+                    </button>
+                  ) : (
+                    journal
+                  )}
+                </dd>
               </div>
             )}
             {parseYear(work) && (

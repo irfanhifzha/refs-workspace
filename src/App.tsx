@@ -1,16 +1,24 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DevGallery } from './components/DevGallery'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { LibraryView } from './components/LibraryView'
 import { SearchView } from './components/SearchView'
+import { Toast } from './components/Toast'
 import { WorkDetail } from './components/WorkDetail'
 import { useCrossrefSearch } from './hooks/useCrossrefSearch'
 import { useLibrary } from './hooks/useLibrary'
 import { useRoute } from './hooks/useRoute'
-import type { SearchFilters } from './lib/crossref'
-import { parseDoiInput } from './lib/crossref'
+import type { CrossrefWork, SearchFilters } from './lib/crossref'
+import { doiUrl, parseDoiInput } from './lib/crossref'
+import { copyToClipboard } from './lib/clipboard'
 import { goBack, initializeRouter, navigate } from './lib/router'
-import { loadSearchHistory, rememberSearch, saveSearchHistory } from './lib/storage'
+import type { ReadingStatus } from './lib/storage'
+import {
+  loadSearchHistory,
+  rememberSearch,
+  saveSearchHistory,
+  STATUS_LABELS,
+} from './lib/storage'
 import type { Theme } from './lib/theme'
 import { applyTheme, loadTheme, saveTheme, THEME_LABELS, THEMES } from './lib/theme'
 import './App.css'
@@ -30,6 +38,16 @@ function App() {
   const library = useLibrary()
   const [history, setHistory] = useState(loadSearchHistory)
   const [theme, setTheme] = useState<Theme>(loadTheme)
+  const [toast, setToast] = useState<string | null>(null)
+  const toastTimer = useRef<number | undefined>(undefined)
+
+  const showToast = useCallback((message: string) => {
+    setToast(message)
+    window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), 2400)
+  }, [])
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
   useEffect(() => {
     initializeRouter()
@@ -107,6 +125,51 @@ function App() {
 
   const clearHistory = useCallback(() => setHistory([]), [])
 
+  const saveWork = useCallback(
+    (work: CrossrefWork) => {
+      library.add(work)
+      showToast('Saved to library')
+    },
+    [library, showToast],
+  )
+
+  const removeWork = useCallback(
+    (doi: string) => {
+      library.remove(doi)
+      showToast('Removed from library')
+    },
+    [library, showToast],
+  )
+
+  const setWorkStatus = useCallback(
+    (doi: string, status: ReadingStatus) => {
+      library.setStatus(doi, status)
+      showToast(`Marked as ${STATUS_LABELS[status]}`)
+    },
+    [library, showToast],
+  )
+
+  const copyDoiLink = useCallback(
+    (doi: string) => {
+      copyToClipboard(doiUrl(doi))
+        .then(() => showToast('DOI link copied'))
+        .catch(() => showToast('Could not copy DOI link'))
+    },
+    [showToast],
+  )
+
+  const searchFor = useCallback((value: string) => {
+    const query = value.trim()
+    if (!query) return
+    setHistory((current) => rememberSearch(current, query))
+    navigate({ name: 'search', query, sort: 'relevance' })
+  }, [])
+
+  const paperEntry =
+    route.name === 'paper'
+      ? library.entries.find((entry) => entry.doi === route.doi)
+      : undefined
+
   return (
     <div className="app">
       <a className="skip-link" href="#main">
@@ -181,6 +244,9 @@ function App() {
               onFiltersChange={updateFilters}
               onClearHistory={clearHistory}
               onOpen={openPaper}
+              onSave={saveWork}
+              onRemove={removeWork}
+              onCopyDoi={copyDoiLink}
               isSaved={library.isSaved}
             />
           )}
@@ -190,8 +256,8 @@ function App() {
               entries={library.entries}
               ready={library.ready}
               onOpen={openPaper}
-              onRemove={library.remove}
-              onStatus={library.setStatus}
+              onRemove={removeWork}
+              onStatus={setWorkStatus}
               onNote={library.setNote}
               onMove={library.move}
               onRefresh={library.refreshStale}
@@ -207,13 +273,19 @@ function App() {
               doi={route.doi}
               onBack={back}
               onOpenDoi={openPaper}
+              onSearch={searchFor}
               saved={library.isSaved(route.doi)}
+              status={paperEntry?.status}
               isSaved={library.isSaved}
-              onSave={library.add}
+              onSave={saveWork}
+              onStatus={setWorkStatus}
+              onRemove={removeWork}
             />
           )}
         </ErrorBoundary>
       </main>
+
+      <Toast message={toast} />
 
       {import.meta.env.DEV && (
         <footer className="app-footer">

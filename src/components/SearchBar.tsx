@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 
 type Props = {
@@ -8,12 +8,41 @@ type Props = {
   onSubmit: (value: string) => void
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+}
+
 export function SearchBar({ value, history, onChange, onSubmit }: Props) {
   // -1/null means the box holds what the user typed; otherwise it shows a history entry.
   const [recall, setRecall] = useState<number | null>(null)
   const draft = useRef('')
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    function handleGlobalKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+      if (isEditableTarget(event.target)) return
+      event.preventDefault()
+      inputRef.current?.focus()
+    }
+
+    window.addEventListener('keydown', handleGlobalKeyDown)
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown)
+  }, [])
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape') {
+      setRecall(null)
+      if (value) {
+        onChange('')
+      } else {
+        inputRef.current?.blur()
+      }
+      return
+    }
+
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
     if (history.length === 0) return
     event.preventDefault()
@@ -51,6 +80,7 @@ export function SearchBar({ value, history, onChange, onSubmit }: Props) {
       }}
     >
       <input
+        ref={inputRef}
         type="search"
         value={value}
         onChange={(event) => {
@@ -58,7 +88,7 @@ export function SearchBar({ value, history, onChange, onSubmit }: Props) {
           onChange(event.target.value)
         }}
         onKeyDown={handleKeyDown}
-        placeholder="DOI, title, author, or journal"
+        placeholder="DOI, title, author, or journal (press / to focus)"
         aria-label="Search papers on Crossref, or paste a DOI"
         enterKeyHint="search"
         autoComplete="off"

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CrossrefWork } from '../lib/crossref'
+import { doiUrl } from '../lib/crossref'
 import type { CitationStyle } from '../lib/citations'
 import { CITATION_STYLES, formatCitation, toBibtex } from '../lib/citations'
 import { copyToClipboard } from '../lib/clipboard'
 
-type Copied = 'citation' | 'bibtex' | null
+type CopyKind = 'citation' | 'bibtex' | 'doi'
+type Copied = CopyKind | null
 
 function styleLabel(style: CitationStyle) {
   return CITATION_STYLES.find((option) => option.value === style)?.label ?? style
@@ -18,12 +20,33 @@ export function CitationActions({ work }: { work: CrossrefWork }) {
 
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
-  async function copy(kind: Copied) {
-    if (!kind) return
+  function textFor(kind: CopyKind): string {
+    switch (kind) {
+      case 'bibtex':
+        return toBibtex(work)
+      case 'doi':
+        return doiUrl(work.DOI)
+      case 'citation':
+        return formatCitation(style, work)
+    }
+  }
+
+  function announcementFor(kind: Copied): string {
+    switch (kind) {
+      case 'citation':
+        return `${styleLabel(style)} citation copied`
+      case 'bibtex':
+        return 'BibTeX entry copied'
+      case 'doi':
+        return 'DOI link copied'
+      case null:
+        return ''
+    }
+  }
+
+  async function copy(kind: CopyKind) {
     try {
-      await copyToClipboard(
-        kind === 'bibtex' ? toBibtex(work) : formatCitation(style, work),
-      )
+      await copyToClipboard(textFor(kind))
       setCopied(kind)
       setFailed(false)
       window.clearTimeout(timer.current)
@@ -57,13 +80,12 @@ export function CitationActions({ work }: { work: CrossrefWork }) {
         <button type="button" className="btn" onClick={() => copy('bibtex')}>
           {copied === 'bibtex' ? 'Copied BibTeX' : 'Copy BibTeX'}
         </button>
+        <button type="button" className="btn" onClick={() => copy('doi')}>
+          {copied === 'doi' ? 'Copied DOI link' : 'Copy DOI link'}
+        </button>
       </div>
       <p className="visually-hidden" aria-live="polite">
-        {copied === 'citation'
-          ? `${styleLabel(style)} citation copied`
-          : copied === 'bibtex'
-            ? 'BibTeX entry copied'
-            : ''}
+        {announcementFor(copied)}
       </p>
       {failed && <p className="hint">Could not access the clipboard. Select the citation manually.</p>}
     </div>
